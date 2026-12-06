@@ -15,8 +15,8 @@ export interface TestCase {
   notes?: string;
   is_enabled?: boolean;
   /**
-   * Merged into the Evren eval POST JSON alongside messages (never use key "messages").
-   * Typical keys: temporal_context ({ timezone, local_time, time_of_day, ... }), memory_context (string).
+   * Saved fixture metadata, retained for history and evaluator context.
+   * New Evren requests send only messages; this object is not forwarded.
    */
   eval_context?: Record<string, unknown>;
   /** Category name from sheet (used on upload to resolve to category_id). */
@@ -30,21 +30,25 @@ export interface RouteTrace {
   intent?: string[];
   active_gates?: string[];
   response_path?: string | null;
+  main_chat_flow?: "shared_companion";
+  safety_handling?: "prompt_only";
+  legacy_route_assessment?: "not_run";
   /** Legacy fields; may exist in runs stored before MAI-195 shape change. */
   selected_route?: string[];
   candidate_routes?: string[];
   confidence?: number | null;
 }
 
-export interface EvrenEvalConfig {
-  flash_model: string;
-  /** New runs use the backend policy; legacy runs retain their requested switches. */
+/** Historical requested settings only. New runs do not create this object. */
+export interface HistoricalEvrenEvalConfig {
+  flash_model?: string;
   route_policy?: "server";
   disable_p0?: boolean;
   disable_p1?: boolean;
 }
 
 export interface EvrenMetrics {
+  /** Historical control fields, preserved only when returned or previously saved. */
   disable_p0?: boolean;
   disable_p1?: boolean;
   route_controls_version?: number;
@@ -52,7 +56,12 @@ export interface EvrenMetrics {
   requested_disable_p1?: boolean;
   global_p0_enabled?: boolean;
   global_p1_enabled?: boolean;
-  flash_model: string;
+  flash_model?: string;
+  model_policy?: string;
+  observed_models?: string[];
+  observed_provider_models?: string[];
+  /** Older metrics used this field for the observed model list. */
+  effective_models?: string[];
   scope: string;
   duration_seconds: number;
   llm_call_seconds: number;

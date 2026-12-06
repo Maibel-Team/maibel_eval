@@ -1,5 +1,4 @@
 import type { TestCase, EvrenOutput, RouteTrace } from "./types";
-import { readRoutePolicy } from "./evren-route-policy";
 
 /** Path for the Evren eval endpoint (POST /evren-eval). */
 const EVREN_EVAL_PATH = "/evren-eval";
@@ -120,15 +119,13 @@ export async function fetchEvrenCodeSource(evrenModelApiUrl: string): Promise<st
 
 /**
  * Call Evren eval API (POST /evren-eval) and return outputs plus optional code source metadata.
- * Request body: always `{ messages: string[] }`, plus any keys from `testCase.eval_context`
- * (e.g. `temporal_context`, `memory_context`) merged in. `recent_texts` is auto-filled from
- * `messages` unless already set in eval_context. Never put `messages` inside eval_context.
+ * Request body is exactly `{ messages: string[] }`. The deployed service owns its
+ * model, routing and conversation context; saved fixture metadata is not sent.
  * Response shape is backwards-compatible: { evren_responses, code_source? }.
  */
 export async function callEvrenApiWithMeta(
   evrenModelApiUrl: string,
-  testCase: TestCase,
-  flashModel?: string
+  testCase: TestCase
 ): Promise<{ outputs: EvrenOutput[]; codeSource: EvrenCodeSource | null; requestDurationSeconds?: number; evalUserId?: string | null }> {
   const messages: string[] =
     testCase.type === "multi_turn" && Array.isArray(testCase.turns) && testCase.turns.length > 0
@@ -136,28 +133,11 @@ export async function callEvrenApiWithMeta(
       : [testCase.input_message?.trim() ?? ""].filter(Boolean);
 
   if (messages.length === 0) {
-    return { outputs: [{ evren_response: "", detected_states: "" }], codeSource: null };
+    throw new Error("Test case has no user messages to send to Evren.");
   }
 
   const body: Record<string, unknown> = { messages };
 
-  const extras = testCase.eval_context;
-  if (extras && typeof extras === "object" && !Array.isArray(extras)) {
-    for (const [key, value] of Object.entries(extras)) {
-      // Route policy is owned by the backend, including for older saved fixtures.
-      if (key === "messages" || key === "disable_p0" || key === "disable_p1") continue;
-      body[key] = value;
-    }
-  }
-
-  // Helps orchestrator BUG-029 / continuity when the harness only sends user strings.
-  if (messages.length > 0 && !("recent_texts" in body)) {
-    body.recent_texts = messages
-      .map((m, i) => `[user ${i + 1}/${messages.length}] ${m}`)
-      .join("\n");
-  }
-
-  if (flashModel) body.flash_model = flashModel;
   const url = evrenEndpoint(evrenModelApiUrl);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   applyEvrenAuthHeaders(headers);
@@ -210,24 +190,11 @@ export async function callEvrenApiWithMeta(
   console.log("[Evren API] raw response:", JSON.stringify(data, null, 2));
 
   if (!Array.isArray(evrenResponses)) {
-    if (flashModel) throw new Error("Evren returned no conversation. Check the eval backend.");
-    return { outputs: [{ evren_response: "", detected_states: "" }], codeSource };
+    throw new Error("Evren returned no conversation. Check the eval backend.");
   }
 
-  if (flashModel && evrenResponses.length !== messages.length) {
+  if (evrenResponses.length !== messages.length) {
     throw new Error("Evren returned incomplete turns. Do not score this run.");
-  }
-  if (flashModel && evrenResponses.some((item) => item.metrics?.flash_model !== flashModel)) {
-    throw new Error("Evren backend did not confirm the requested model and metrics. Check the eval deployment before running.");
-  }
-  if (flashModel && evrenResponses.some(({ metrics }) =>
-    metrics?.route_controls_version !== undefined && (
-      !readRoutePolicy(metrics) ||
-      (metrics.route_controls_version === 2 &&
-        (metrics.requested_disable_p0 !== false || metrics.requested_disable_p1 !== false))
-    )
-  )) {
-    throw new Error("Evren backend did not confirm valid routing settings. Check the eval deployment before running.");
   }
   const outputs = evrenResponses.map((item) => ({
     evren_response: item?.response ?? "",

@@ -27,20 +27,18 @@ Processes a list of user messages (one turn or a full conversation) and returns 
 | Field       | Type     | Required | Description |
 |------------|----------|----------|-------------|
 | `messages` | string[] | **Yes**  | Ordered list of user messages. Single-turn = 1 element; multi-turn = 2+ elements (conversation in order). |
-| `context`  | object or string | No | Optional. Pre-conversation context (e.g. memory). If the eval app has JSON context, it sends an object; otherwise `{ "description": "<string>" }`. |
 
-### Routing settings
+### Runtime and recorded evidence
 
-New evaluation runs use the backend's routing policy. The site does not send `disable_p0` or `disable_p1`, including values in older test-case context. It saves `eval_config.route_policy: "server"`; actual settings come from each turn's returned metrics.
+New requests contain **only `messages`**. The eval site does not select Evren's model, override P0/P1 routing, or forward saved `eval_context` or synthetic `recent_texts`. The deployed Evren service supplies its conversation context and runs the same product logic as staging. Evaluator/judge model selection is separate and unchanged.
 
-The client accepts these metrics contracts:
+The site's run and add-version APIs reject obsolete request-level model/routing fields with a refresh-page error, so cached browser tabs cannot silently run a different configuration from their selection.
 
-- **Version 1:** `route_controls_version: 1`, with boolean `disable_p0` and `disable_p1` recording the effective settings on older backends.
-- **Version 2:** the same effective settings, plus boolean `requested_disable_p0`, `requested_disable_p1`, `global_p0_enabled` and `global_p1_enabled`. Effective disabling is `!global_enabled || requested_disable`. New site requests make no override, so the requested-disable fields must both be `false`.
+New versions do not store requested Evren `eval_config` settings. Returned metrics are observations, not controls: `observed_models` identifies actual sent models, `observed_provider_models` records provider echoes when supplied, and per-call details retain usage, timing and cost evidence. Missing optional metadata does not fail a complete conversation; missing responses or a wrong turn count do.
 
-Missing routing metadata does not fail a run: the UI shows “Not reported” without inventing a route or assessment. Explicitly supplied malformed, inconsistent or unsupported routing contracts still fail validation. Old saved runs keep their original data. Version headings prefer actual per-turn settings; old configuration-only values are explicitly labeled as requested settings, and missing or mixed evidence is not presented as a uniform policy.
+Historical sessions retain their stored model and P0/P1 settings. The UI distinguishes recorded effective settings from historical requested settings and never fills missing values from today's policy. Old disabled-detection notes remain available without rewriting their flags.
 
-`route_trace` and `detected_flags` remain raw evidence. When recorded metrics show detection was disabled, the UI explains that default flags such as `safe` or `regulated` are not a safety or mood assessment. This does not rewrite old flags or hide active P2 or other routes.
+For retired human-chat classifiers, `route_trace` can report `main_chat_flow: "shared_companion"`, `safety_handling: "prompt_only"` and `legacy_route_assessment: "not_run"`. These describe which code ran; they do not classify the user as safe or regulated. Other returned route fields are preserved.
 
 **Example — single-turn:**
 
@@ -58,10 +56,7 @@ Missing routing metadata does not fail a run: the UI shows “Not reported” wi
     "Hello!",
     "Who are you?",
     "I'm Michelle, nice to meet you!"
-  ],
-  "context": {
-    "description": "First time user."
-  }
+  ]
 }
 ```
 
@@ -90,8 +85,11 @@ When present, `route_trace` is an object with:
 | `primary_agent`      | string   | Agent chosen by the picker (`null` when a short-circuit handler wrote the reply). |
 | `agents_considered`  | string[] | Agents evaluated by the picker (`[]` when the picker did not run). |
 | `intent`             | string[] | Classified intent(s) for this turn. |
-| `active_gates`       | string[] | Active gates affecting routing (e.g. `withdrawal`, `p1:withdrawn`, `p2_mission_rejection`). |
-| `response_path`      | string   | Short-circuit handler when the picker did not run (e.g. `p1_withdrawal`; `null` on normal picker paths). |
+| `active_gates`       | string[] | Active gates reported by the service. Older saved runs may include `withdrawal`, `p1:withdrawn` or `p2_mission_rejection`. |
+| `response_path`      | string   | Reported response path (`null` on normal picker paths). Older saved runs may include short-circuits such as `p1_withdrawal`. |
+| `main_chat_flow`     | string   | `shared_companion` when the retired-route human chat flow ran. |
+| `safety_handling`    | string   | `prompt_only` when safety handling is supplied through prompts. |
+| `legacy_route_assessment` | string | `not_run` when the retired classifiers did not run. This is not a safety or mood assessment. |
 
 **Example — single-turn response:**
 
@@ -113,7 +111,7 @@ When present, `route_trace` is an object with:
 }
 ```
 
-**Example — withdrawal short-circuit:**
+**Historical response example — withdrawal short-circuit:**
 
 ```json
 {
@@ -171,7 +169,7 @@ When present, `route_trace` is an object with:
 ## Summary checklist for implementers
 
 1. Expose **`POST /evren-eval`** (or mount it so the full URL is `<base>/evren-eval`).
-2. Accept JSON body with **`messages`** (array of strings); optionally **`context`** (object or string).
+2. Accept a JSON body containing only **`messages`** (array of strings). Reject obsolete model/routing controls instead of applying them.
 3. Return **200** with JSON body containing **`evren_responses`**: an array of objects, each with **`response`** (string) and **`detected_flags`** (string). Optionally include **`route_trace`** per turn for eval routing observability. Array length must equal `messages.length`.
 4. For multi-turn, generate each response with full conversation history so replies are distinct and contextually correct.
 5. Use **JSON** for request and response and `Content-Type: application/json` where applicable.

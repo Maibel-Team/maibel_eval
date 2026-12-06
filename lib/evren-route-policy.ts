@@ -7,7 +7,7 @@ type RouteMetrics = Pick<EvrenMetrics,
   "global_p0_enabled" | "global_p1_enabled"
 >;
 
-/** Read recorded effective settings, never infer them from a missing boolean. */
+/** Historical display only; never use stored controls to configure or validate a new run. */
 export function readRoutePolicy(metrics?: RouteMetrics | null) {
   if (!metrics || typeof metrics.disable_p0 !== "boolean" || typeof metrics.disable_p1 !== "boolean") return null;
   if (metrics.route_controls_version === 2) {
@@ -42,6 +42,9 @@ export function formatDisabledDetectionNote(metrics?: RouteMetrics | null): stri
 /** Summarize actual per-turn evidence, keeping old requested settings distinguishable. */
 export function formatVersionRoutePolicy(version: VersionEntry): string {
   const turns = version.runs.flatMap((run) => run.turns);
+  if (turns.length && turns.every((turn) => turn.route_trace?.legacy_route_assessment === "not_run")) {
+    return "Legacy route assessment: not run";
+  }
   const labels = turns.map((turn) => formatRoutePolicy(turn.metrics));
   const recorded = labels.filter((label): label is string => label !== null);
   if (new Set(recorded).size > 1) return "Routing varies by turn";
