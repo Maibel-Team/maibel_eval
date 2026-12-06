@@ -1,5 +1,5 @@
-import { isEvrenFlashModel } from "@/lib/evren-models";
 import { createClient } from "@/lib/supabase/server";
+import { getObsoleteEvrenControlError } from "@/lib/evren-request";
 import { getMaxConcurrentTestCases, runWithConcurrency } from "@/lib/evren-concurrency";
 import { callEvrenApiWithMeta } from "@/lib/evren";
 import { evaluateOne } from "@/lib/evaluator";
@@ -61,7 +61,6 @@ export async function POST(request: Request) {
     evren_model_api_url: string;
     mode?: "single" | "comparison";
     run_count?: number;
-    evren_flash_model?: string;
     model_name?: string;
     summarizer_model?: string;
     system_prompt?: string;
@@ -74,6 +73,8 @@ export async function POST(request: Request) {
       headers: { "Content-Type": "application/json" },
     });
   }
+  const obsoleteControlError = getObsoleteEvrenControlError(body);
+  if (obsoleteControlError) return Response.json({ error: obsoleteControlError }, { status: 400 });
   const evrenModelApiUrl = body.evren_model_api_url?.trim();
   if (!evrenModelApiUrl) {
     return new Response(
@@ -83,13 +84,6 @@ export async function POST(request: Request) {
   }
 
   const sessionMode: "comparison" = "comparison";
-  const evalConfig = {
-    flash_model: body.evren_flash_model ?? "gemini-2.5-flash",
-    route_policy: "server" as const,
-  };
-  if (body.evren_flash_model !== undefined && !isEvrenFlashModel(body.evren_flash_model)) {
-    return Response.json({ error: "Unsupported Evren Flash model" }, { status: 400 });
-  }
   const runCount = Number.isFinite(body.run_count) ? Math.max(1, Math.floor(body.run_count as number)) : 1;
   const useEvaluator = false;
   const useSummarizer = false;
@@ -223,7 +217,7 @@ export async function POST(request: Request) {
         await runWithConcurrency(rows, maxConcurrentTestCases, async (row, index) => {
           const testCase: TestCase = testCaseFromRow(row);
 
-          const runPromises = Array.from({ length: runCount }, async () => callEvrenApiWithMeta(evrenModelApiUrl, testCase, evalConfig.flash_model));
+          const runPromises = Array.from({ length: runCount }, async () => callEvrenApiWithMeta(evrenModelApiUrl, testCase));
           const runResults = await Promise.allSettled(runPromises);
           const runs: RunEntry[] = [];
 
@@ -287,7 +281,6 @@ export async function POST(request: Request) {
           }));
 
           const versionEntry: VersionEntry = {
-            eval_config: evalConfig,
             version_id: versionId,
             version_name: "Version 1",
             run_count_requested: runCount,

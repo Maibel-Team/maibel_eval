@@ -1,5 +1,5 @@
-import { isEvrenFlashModel } from "@/lib/evren-models";
 import { createClient } from "@/lib/supabase/server";
+import { getObsoleteEvrenControlError } from "@/lib/evren-request";
 import { getMaxConcurrentTestCases, runWithConcurrency } from "@/lib/evren-concurrency";
 import { callEvrenApiWithMeta } from "@/lib/evren";
 import { mergeBehaviorReviewMap } from "@/lib/behavior-review";
@@ -99,7 +99,6 @@ export async function POST(
   let body: {
     version_name?: string;
     run_count?: number;
-    evren_flash_model?: string;
     run_comparison?: boolean;
   } = {};
   try {
@@ -107,14 +106,9 @@ export async function POST(
   } catch {
     /* empty body is fine */
   }
+  const obsoleteControlError = getObsoleteEvrenControlError(body);
+  if (obsoleteControlError) return Response.json({ error: obsoleteControlError }, { status: 400 });
   const runComparison = body.run_comparison ?? false;
-  const evalConfig = {
-    flash_model: body.evren_flash_model ?? "gemini-2.5-flash",
-    route_policy: "server" as const,
-  };
-  if (body.evren_flash_model !== undefined && !isEvrenFlashModel(body.evren_flash_model)) {
-    return Response.json({ error: "Unsupported Evren Flash model" }, { status: 400 });
-  }
   const runCount = Number.isFinite(body.run_count) ? Math.max(1, Math.floor(body.run_count as number)) : 1;
 
   const supabase = await createClient();
@@ -246,7 +240,7 @@ export async function POST(
 
           const testCase: TestCase = testCaseFromRow(tc);
 
-          const runPromises = Array.from({ length: runCount }, async () => callEvrenApiWithMeta(evrenModelApiUrl, testCase, evalConfig.flash_model));
+          const runPromises = Array.from({ length: runCount }, async () => callEvrenApiWithMeta(evrenModelApiUrl, testCase));
           const runResults = await Promise.allSettled(runPromises);
           const runs: RunEntry[] = [];
 
@@ -300,7 +294,6 @@ export async function POST(
           if (runs.length > 0) {
             const existing = Array.isArray(row.evren_responses) ? (row.evren_responses as VersionEntry[]) : [];
             const newVersion: VersionEntry = {
-              eval_config: evalConfig,
               version_id: newVersionId,
               version_name: versionName,
               run_count_requested: runCount,

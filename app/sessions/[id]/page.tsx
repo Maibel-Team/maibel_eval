@@ -1,5 +1,4 @@
 "use client";
-import { EvrenModelSelect } from "@/app/components/EvrenModelSelect";
 import { EvrenTurnMetrics } from "@/app/components/EvrenTurnMetrics";
 
 import Link from "next/link";
@@ -672,7 +671,6 @@ export default function SessionDetailPage() {
   const [draftVersions, setDraftVersions] = useState<{ version_id: string; version_name: string }[]>([]);
   const [newVersionLabel, setNewVersionLabel] = useState("Version 2");
   const [runComparison, setRunComparison] = useState(false);
-  const [evrenFlashModel, setEvrenFlashModel] = useState("gemini-2.5-flash");
   const [addVersionRunCount, setAddVersionRunCount] = useState(1);
   const [editingVersionId, setEditingVersionId] = useState<string | null>(null);
   const [deletingVersionId, setDeletingVersionId] = useState<string | null>(null);
@@ -1258,7 +1256,6 @@ export default function SessionDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           version_name: cleanedNewVersionLabel,
-          evren_flash_model: evrenFlashModel,
           run_count: effectiveRunCount,
           run_comparison: runComparison,
         }),
@@ -2817,8 +2814,7 @@ export default function SessionDetailPage() {
                   className="mt-1 block w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 focus:border-stone-400 focus:outline-none focus:ring-1 focus:ring-stone-400"
                 />
               </div>
-              <EvrenModelSelect value={evrenFlashModel} onChange={setEvrenFlashModel} disabled={addingVersion} />
-              <p className="text-xs text-stone-600">Routing is controlled by the Evren backend. Actual settings are saved with each run.</p>
+              <p className="text-xs text-stone-600">Runs use the deployed Evren service. Model and route details are shown when reported by that service.</p>
               <div className="flex items-center justify-between pt-1">
                 <div>
                   <p className="text-sm font-medium text-stone-700">Run comparison</p>
@@ -3194,7 +3190,7 @@ export default function SessionDetailPage() {
                         const turnCount = getTurnCount(versions);
                         const runsExpanded = expandedRunsKeys.has(r.eval_result_id);
                         const totalRunCount = Math.max(0, ...versions.map((v) => v.runs.length));
-                        const versionMeta = versions.map((v) => `${v.version_name}: ${v.run_count_requested} run${v.run_count_requested === 1 ? "" : "s"} (${v.evidence_source})${v.eval_config ? ` · ${v.eval_config.flash_model}` : ""} · ${formatVersionRoutePolicy(v)}`).join(" · ");
+                        const versionMeta = versions.map((v) => `${v.version_name}: ${v.run_count_requested} run${v.run_count_requested === 1 ? "" : "s"} (${v.evidence_source})${v.eval_config?.flash_model ? ` · Historical requested model: ${v.eval_config.flash_model}` : ""} · ${formatVersionRoutePolicy(v)}`).join(" · ");
                         if (turnCount === 0 && versions.length === 0) {
                           return (
                             <div className="space-y-2">

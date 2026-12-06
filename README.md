@@ -14,10 +14,10 @@ A Next.js app for running and evaluating test cases against the **Evren** model.
 ## Features
 
 - **Test cases** — Single-turn and multi-turn cases with expected state/behavior, categories, notes, optional context/images, and Excel upload
-- **Run evaluation** — Configure Evren base URL and model (env default + UI); run enabled cases; stream progress; optional **context pack** injection from `context/md-files` (see `CONTEXT_PACK_MANIFEST.md`)
+- **Run evaluation** — Configure the Evren base URL; run enabled cases; stream progress; optional **context pack** for judges from `context/md-files` (see `CONTEXT_PACK_MANIFEST.md`)
 - **Sessions** — Past runs, AI or manual session summaries (TipTap), per-case scores, **session versions** and **result snapshots**, pairwise **comparator** between versions (with optional metrics in the UI)
 - **Review helpers** — Session review summary drafting/refresh, behavior-review drafts, AI-assisted comparison edits, wording refinement (server routes under `app/api/`)
-- **Settings** — Default Evren URL/model and related preferences
+- **Settings** — Default Evren URL, evaluator/judge models and related preferences
 - **Auth** — Email/password login; owner can add users and manage access
 
 **Deletes (Supabase):** Removing a **test case** deletes its row and cascades to **eval_results** for that case. Removing a **session** deletes the session and cascades to **eval_results** and **session_result_snapshots**. Snapshot delete and session history actions use real `DELETE` on `session_result_snapshots`. **Categories** are removed permanently (no soft-delete).

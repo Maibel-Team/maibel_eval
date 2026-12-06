@@ -1,4 +1,5 @@
-import type { EvrenMetrics } from "./types";
+import type { EvrenMetrics, RouteTrace } from "./types";
+export type { RouteTrace } from "./types";
 /**
  * Supabase DB types for Maibel Eval.
  *
@@ -95,19 +96,6 @@ export interface TestSessionsRow {
   run_metadata?: RunMetadata | Json;
 }
 
-/** Eval-only routing observability from /evren-eval route_trace. */
-export interface RouteTrace {
-  primary_agent?: string | null;
-  agents_considered?: string[];
-  intent?: string[];
-  active_gates?: string[];
-  response_path?: string | null;
-  /** Legacy fields; may exist in runs stored before MAI-195 shape change. */
-  selected_route?: string[];
-  candidate_routes?: string[];
-  confidence?: number | null;
-}
-
 /** One turn of Evren output within a version. */
 export interface VersionTurn {
   response: string[];
@@ -129,7 +117,7 @@ export interface RunEntry {
 
 /** One version stored in eval_results.evren_responses. */
 export interface VersionEntry {
-  eval_config?: import("./types").EvrenEvalConfig;
+  eval_config?: import("./types").HistoricalEvrenEvalConfig;
   version_id: string;
   version_name: string;
   run_count_requested: number;
